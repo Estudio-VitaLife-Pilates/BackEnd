@@ -17,6 +17,7 @@ import com.pilates.thais.almeida.repository.AlunoTurmaRepository;
 import com.pilates.thais.almeida.repository.AulaAlunoRepository;
 import com.pilates.thais.almeida.repository.AulaRepository;
 import com.pilates.thais.almeida.repository.TurmaRepository;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.time.DayOfWeek;
@@ -52,6 +53,7 @@ public class MetricasService {
         this.turmaRepository = turmaRepository;
     }
 
+    @Cacheable("dashboardKpis")
     public DashboardKpisResponseDto obterKpis() {
         LocalDate hoje = hoje();
         LocalDate inicioMes = hoje.withDayOfMonth(1);
@@ -105,6 +107,7 @@ public class MetricasService {
         return !fimDaAula.isAfter(LocalDateTime.now());
     }
 
+    @Cacheable("dashboardAlertas")
     public DashboardAlertaResponseDto obterAlertas() {
         LocalDate hoje = hoje();
         LocalDate inicioMes = hoje.withDayOfMonth(1);
@@ -120,6 +123,7 @@ public class MetricasService {
                 novosAlunosMes, desmatriculasMes);
     }
 
+    @Cacheable(value = "dashboardDesempenho", key = "#periodo")
     public List<DesempenhoMensalResponseDto> obterDesempenho(String periodo) {
         if ("semanal".equalsIgnoreCase(periodo)) {
             return obterDesempenhoSemanal();
@@ -127,6 +131,7 @@ public class MetricasService {
         return obterDesempenhoMensal();
     }
 
+    @Cacheable(value = "dashboardAlunosRecentes", key = "#limit")
     public List<AlunoRecenteResponseDto> obterAlunosRecentes(int limit) {
         List<Aluno> alunos = alunoRepository.findTop5ByOrderByDataCadastroDesc();
 
@@ -158,6 +163,7 @@ public class MetricasService {
         return resultado;
     }
 
+    @Cacheable(value = "dashboardMetricasAlunos", key = "#mes.toString()")
     public MetricasAlunoResponseDto obterMetricasAlunos(YearMonth mes) {
         LocalDate inicioMes = mes.atDay(1);
         LocalDate fimMes = mes.atEndOfMonth();
@@ -181,6 +187,7 @@ public class MetricasService {
                 variacaoDesmatriculados, paraReagendamento, taxaSaida);
     }
 
+    @Cacheable(value = "dashboardMetricasAulas", key = "#mes.toString()")
     public MetricasAulaResponseDto obterMetricasAulas(YearMonth mes) {
         LocalDate inicioMes = mes.atDay(1);
         LocalDate fimMes = mes.atEndOfMonth();
