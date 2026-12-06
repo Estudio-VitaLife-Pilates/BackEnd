@@ -17,16 +17,20 @@ import com.pilates.thais.almeida.repository.AlunoTurmaRepository;
 import com.pilates.thais.almeida.repository.AulaAlunoRepository;
 import com.pilates.thais.almeida.repository.AulaRepository;
 import com.pilates.thais.almeida.repository.TurmaRepository;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class MetricasService {
@@ -49,6 +53,7 @@ public class MetricasService {
         this.turmaRepository = turmaRepository;
     }
 
+    @Cacheable("dashboardKpis")
     public DashboardKpisResponseDto obterKpis() {
         LocalDate hoje = hoje();
         LocalDate inicioMes = hoje.withDayOfMonth(1);
@@ -63,28 +68,54 @@ public class MetricasService {
         long aulasCanceladasSemana = aulaRepository.countByDataAulaBetweenAndMarcadaFalse(inicioSemana, fimSemana);
         long aulasSemana = aulasProgramadasSemana + aulasCanceladasSemana;
 
+        long turmasRealizadasSemana = contarTurmasComAulaJaEncerradaNoPeriodo(inicioSemana, fimSemana);
+        long turmasAgendadasSemana = aulaRepository.countDistinctTurmaByDataAulaBetweenAndMarcadaTrue(inicioSemana, fimSemana);
+
         double taxaOcupacao = calcularTaxaOcupacao();
 
         long ativosInicioMes = alunoPlanoRepository.countAtivosNaData(inicioMes);
         long desmatriculadosMes = alunoPlanoRepository.countByAtivoFalseAndDataFimBetween(inicioMes, fimMes);
         double taxaSaidaMes = ativosInicioMes == 0 ? 0.0 : (double) desmatriculadosMes / ativosInicioMes;
-        double taxaRetencao = ativosInicioMes == 0 ? 0.0 : 1 - taxaSaidaMes;
+        double taxaRetencao = 1 - taxaSaidaMes;
 
         // sem histórico mensal de ocupação no schema atual: fica 0.0 até termos um snapshot por mês
         double variacaoOcupacaoMes = 0.0;
 
         return new DashboardKpisResponseDto(totalAlunos, novosAlunosMes, taxaOcupacao, variacaoOcupacaoMes,
-                aulasSemana, aulasCanceladasSemana, aulasProgramadasSemana, taxaRetencao, taxaSaidaMes);
+                aulasSemana, aulasCanceladasSemana, aulasProgramadasSemana, turmasRealizadasSemana,
+                turmasAgendadasSemana, taxaRetencao, taxaSaidaMes);
     }
 
+    private long contarTurmasComAulaJaEncerradaNoPeriodo(LocalDate inicio, LocalDate fim) {
+        return aulaRepository.findAllByDataAulaBetween(inicio, fim).stream()
+                .filter(this::aulaMarcadaEJaEncerrada)
+                .map(aula -> aula.getTurma().getId())
+                .collect(Collectors.toSet())
+                .size();
+    }
+
+    private boolean aulaMarcadaEJaEncerrada(Aula aula) {
+        if (!Boolean.TRUE.equals(aula.getMarcada()) || aula.getTurma() == null) {
+            return false;
+        }
+
+        Turma turma = aula.getTurma();
+        LocalTime horaInicio = turma.getHoraInicio();
+        int duracao = turma.getDuracaoMinutos() != null ? turma.getDuracaoMinutos() : 50;
+        LocalDateTime fimDaAula = LocalDateTime.of(aula.getDataAula(), horaInicio).plusMinutes(duracao);
+
+        return !fimDaAula.isAfter(LocalDateTime.now());
+    }
+
+    @Cacheable("dashboardAlertas")
     public DashboardAlertaResponseDto obterAlertas() {
         LocalDate hoje = hoje();
         LocalDate inicioMes = hoje.withDayOfMonth(1);
         LocalDate fimMes = inicioMes.plusMonths(1).minusDays(1);
 
         long alunosParaReagendamento = aulaAlunoRepository.countAguardandoReagendamento();
-        long aulasCanceladasMes = aulaRepository.countByDataAulaBetweenAndMarcadaFalse(inicioMes, fimMes);
-        long aulasRemarcadasMes = aulaAlunoRepository.countByStatusAndAula_DataAulaBetween("REPOSICAO", inicioMes, fimMes);
+        long aulasCanceladasMes = aulaAlunoRepository.countFaltasNoPeriodo(inicioMes, fimMes);
+        long aulasRemarcadasMes = aulaAlunoRepository.countFaltasRemarcadasNoPeriodo(inicioMes, fimMes);
         long novosAlunosMes = alunoRepository.countByDataCadastroBetween(inicioMes, fimMes);
         long desmatriculasMes = alunoPlanoRepository.countByAtivoFalseAndDataFimBetween(inicioMes, fimMes);
 
@@ -92,6 +123,7 @@ public class MetricasService {
                 novosAlunosMes, desmatriculasMes);
     }
 
+    @Cacheable(value = "dashboardDesempenho", key = "#periodo")
     public List<DesempenhoMensalResponseDto> obterDesempenho(String periodo) {
         if ("semanal".equalsIgnoreCase(periodo)) {
             return obterDesempenhoSemanal();
@@ -99,6 +131,7 @@ public class MetricasService {
         return obterDesempenhoMensal();
     }
 
+    @Cacheable(value = "dashboardAlunosRecentes", key = "#limit")
     public List<AlunoRecenteResponseDto> obterAlunosRecentes(int limit) {
         List<Aluno> alunos = alunoRepository.findTop5ByOrderByDataCadastroDesc();
 
@@ -130,6 +163,7 @@ public class MetricasService {
         return resultado;
     }
 
+    @Cacheable(value = "dashboardMetricasAlunos", key = "#mes.toString()")
     public MetricasAlunoResponseDto obterMetricasAlunos(YearMonth mes) {
         LocalDate inicioMes = mes.atDay(1);
         LocalDate fimMes = mes.atEndOfMonth();
@@ -153,16 +187,23 @@ public class MetricasService {
                 variacaoDesmatriculados, paraReagendamento, taxaSaida);
     }
 
+    @Cacheable(value = "dashboardMetricasAulas", key = "#mes.toString()")
     public MetricasAulaResponseDto obterMetricasAulas(YearMonth mes) {
         LocalDate inicioMes = mes.atDay(1);
         LocalDate fimMes = mes.atEndOfMonth();
 
-        long aulasRealizadas = aulaRepository.countByDataAulaBetweenAndMarcadaTrue(inicioMes, fimMes);
-        long aulasCanceladas = aulaRepository.countByDataAulaBetweenAndMarcadaFalse(inicioMes, fimMes);
-        long aulasProgramadas = aulasRealizadas + aulasCanceladas;
-        long aulasRemarcadas = aulaAlunoRepository.countByStatusAndAula_DataAulaBetween("REPOSICAO", inicioMes, fimMes);
+        // "Realizadas de X programadas" é por aluno, igual canceladas/remarcadas abaixo: conta
+        // AulaAluno com status REALIZADA, de todos os agendamentos de aluno no mês. Antes contava
+        // sessoes de turma (Aula.marcada), uma granularidade diferente da usada no resto do card.
+        long aulasRealizadas = aulaAlunoRepository.countByStatusAndAula_DataAulaBetween("REALIZADA", inicioMes, fimMes);
+        long aulasProgramadas = aulaAlunoRepository.countByAula_DataAulaBetween(inicioMes, fimMes);
 
-        double taxaRemarcacao = aulasProgramadas == 0 ? 0.0 : (double) aulasRemarcadas / aulasProgramadas;
+        // "Canceladas"/"Remarcadas" são sobre faltas de alunos individuais, não sobre a sessão
+        // inteira — por isso usam a mesma base da falta (status AUSENTE / reposição vinculada).
+        long aulasCanceladas = aulaAlunoRepository.countFaltasNoPeriodo(inicioMes, fimMes);
+        long aulasRemarcadas = aulaAlunoRepository.countFaltasRemarcadasNoPeriodo(inicioMes, fimMes);
+
+        double taxaRemarcacao = aulasCanceladas == 0 ? 0.0 : (double) aulasRemarcadas / aulasCanceladas;
 
         return new MetricasAulaResponseDto(aulasCanceladas, aulasRemarcadas, taxaRemarcacao,
                 aulasRealizadas, aulasProgramadas);
@@ -192,32 +233,17 @@ public class MetricasService {
 
     private List<DesempenhoMensalResponseDto> obterDesempenhoMensal() {
         LocalDate hoje = hoje();
-        LocalDate desde = hoje.minusMonths(5).withDayOfMonth(1);
-
-        Map<String, long[]> porMes = new LinkedHashMap<>();
-        for (int i = 5; i >= 0; i--) {
-            porMes.put(YearMonth.from(hoje.minusMonths(i)).toString(), new long[]{0L, 0L});
-        }
-
-        for (Object[] linha : aulaRepository.agruparPorMesEStatus(desde)) {
-            String mes = (String) linha[0];
-            boolean marcada = Boolean.TRUE.equals(linha[1]);
-            long total = (Long) linha[2];
-
-            long[] contadores = porMes.get(mes);
-            if (contadores == null) {
-                continue;
-            }
-            if (marcada) {
-                contadores[0] += total;
-            } else {
-                contadores[1] += total;
-            }
-        }
 
         List<DesempenhoMensalResponseDto> resultado = new ArrayList<>();
-        for (Map.Entry<String, long[]> entrada : porMes.entrySet()) {
-            resultado.add(new DesempenhoMensalResponseDto(entrada.getKey(), entrada.getValue()[0], entrada.getValue()[1]));
+        for (int i = 5; i >= 0; i--) {
+            YearMonth mes = YearMonth.from(hoje.minusMonths(i));
+            LocalDate inicio = mes.atDay(1);
+            LocalDate fim = mes.atEndOfMonth();
+
+            long realizadas = aulaAlunoRepository.countByStatusAndAula_DataAulaBetween("REALIZADA", inicio, fim);
+            long canceladas = aulaAlunoRepository.countFaltasNoPeriodo(inicio, fim);
+
+            resultado.add(new DesempenhoMensalResponseDto(mes.toString(), realizadas, canceladas));
         }
         return resultado;
     }
@@ -230,8 +256,8 @@ public class MetricasService {
             LocalDate inicio = inicioSemanaAtual.minusWeeks(i);
             LocalDate fim = inicio.plusDays(6);
 
-            long realizadas = aulaRepository.countByDataAulaBetweenAndMarcadaTrue(inicio, fim);
-            long canceladas = aulaRepository.countByDataAulaBetweenAndMarcadaFalse(inicio, fim);
+            long realizadas = aulaAlunoRepository.countByStatusAndAula_DataAulaBetween("REALIZADA", inicio, fim);
+            long canceladas = aulaAlunoRepository.countFaltasNoPeriodo(inicio, fim);
 
             resultado.add(new DesempenhoMensalResponseDto(inicio.toString(), realizadas, canceladas));
         }
@@ -256,12 +282,13 @@ public class MetricasService {
 
     private AulaHojeResponseDto mapearAulaHoje(Aula aula) {
         Turma turma = aula.getTurma();
+        Integer turmaId = turma != null ? turma.getId() : null;
         LocalTime horaInicio = turma != null ? turma.getHoraInicio() : null;
         String turmaDiaSemana = turma != null && turma.getDiaSemana() != null ? turma.getDiaSemana().name() : null;
         String professorNome = aula.getProfessor() != null ? aula.getProfessor().getNome() : null;
         long totalAlunos = aula.getAlunos() == null ? 0 : aula.getAlunos().size();
 
-        return new AulaHojeResponseDto(aula.getId(), horaInicio, professorNome, turmaDiaSemana, totalAlunos);
+        return new AulaHojeResponseDto(aula.getId(), turmaId, horaInicio, professorNome, turmaDiaSemana, totalAlunos);
     }
 
     private LocalDate hoje() {
