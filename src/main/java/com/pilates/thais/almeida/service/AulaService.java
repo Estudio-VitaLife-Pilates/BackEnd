@@ -186,7 +186,7 @@ public class AulaService {
         DayOfWeek diaSemanaTurma = paraDayOfWeek(turma.getDiaSemana());
         LocalDate dia = dataReferencia;
 
-        while (dia.getDayOfWeek() != diaSemanaTurma) {
+        while (!dia.getDayOfWeek().equals(diaSemanaTurma)) {
             dia = dia.plusDays(1);
         }
 
