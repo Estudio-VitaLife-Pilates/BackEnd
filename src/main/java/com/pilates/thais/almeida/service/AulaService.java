@@ -5,6 +5,8 @@ import com.pilates.thais.almeida.exceptions.AlunoNaoEncontrado;
 import com.pilates.thais.almeida.exceptions.AulaNaoEncontrada;
 import com.pilates.thais.almeida.exceptions.ProfessorNaoEncontrado;
 import com.pilates.thais.almeida.repository.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.time.DayOfWeek;
@@ -12,9 +14,6 @@ import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
-
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 
 @Service
 public class AulaService {
@@ -159,6 +158,10 @@ public class AulaService {
                 .sorted(Comparator.comparing(Aula::getDataAula))
                 .toList();
     }
+
+    public List<Aula> listarAulasAnterioresDaTurma(Integer turmaId) {
+        return aulaRepository.findAllByDataAulaBeforeAndTurma_IdOrderByDataAulaDesc(LocalDate.now(), turmaId);
+    }
     public Aula buscarOuCriarProximaAulaDaTurma(Integer turmaId) {
         Aula aulaExistente = buscarProximaAulaDaTurma(turmaId);
         if (aulaExistente != null) {
@@ -183,7 +186,7 @@ public class AulaService {
         DayOfWeek diaSemanaTurma = paraDayOfWeek(turma.getDiaSemana());
         LocalDate dia = dataReferencia;
 
-        while (dia.getDayOfWeek() != diaSemanaTurma) {
+        while (!dia.getDayOfWeek().equals(diaSemanaTurma)) {
             dia = dia.plusDays(1);
         }
 
@@ -204,6 +207,10 @@ public class AulaService {
     public List<AulaAluno> listarAulasDoAluno(Integer alunoId) {
         return aulaAlunoRepository.findByAluno_IdOrderByAula_DataAulaAsc(alunoId);
     }
+
+    public Page<AulaAluno> listarAulasDoAlunoPaginado(Integer alunoId, Pageable pageable) {
+        return aulaAlunoRepository.findByAluno_Id(alunoId, pageable);
+    }
     public Integer vagasDisponiveisNaAula(Integer aulaId) {
         Aula aula = aulaRepository.findById(aulaId)
                 .orElseThrow(() -> new AulaNaoEncontrada("Aula não encontrada"));
@@ -215,6 +222,21 @@ public class AulaService {
         AulaAluno aulaAluno = aulaAlunoRepository.findById(aulaAlunoId)
                 .orElseThrow(() -> new AulaNaoEncontrada("Registro de aula não encontrado"));
         aulaAluno.setStatus("CANCELADA");
+        aulaAlunoRepository.save(aulaAluno);
+    }
+
+    public List<Integer> listarAlunosAguardandoReagendamento() {
+        return aulaAlunoRepository.findAlunoIdsAguardandoReagendamento();
+    }
+
+    public int sincronizarPresencas() {
+        return aulaAlunoRepository.marcarAgendadosPassadosComoRealizados(LocalDate.now());
+    }
+
+    public void marcarFaltaDoAluno(Integer aulaAlunoId) {
+        AulaAluno aulaAluno = aulaAlunoRepository.findById(aulaAlunoId)
+                .orElseThrow(() -> new AulaNaoEncontrada("Registro de aula não encontrado"));
+        aulaAluno.setStatus("AUSENTE");
         aulaAlunoRepository.save(aulaAluno);
     }
 
@@ -254,16 +276,5 @@ public class AulaService {
         aulaAluno.setStatus("REPOSICAO");
 
         return aulaAlunoRepository.save(aulaAluno);
-    }
-
-    public Page<AulaAluno> listarAulasDoAlunoPaginado(
-            Integer alunoId,
-            Pageable pageable
-    ) {
-        return aulaAlunoRepository
-                .findByAluno_IdOrderByAula_DataAulaAsc(
-                        alunoId,
-                        pageable
-                );
     }
 }

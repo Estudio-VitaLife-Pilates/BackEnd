@@ -12,13 +12,14 @@ import org.springframework.security.config.annotation.authentication.builders.Au
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.config.annotation.web.configurers.CsrfConfigurer;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -87,6 +88,26 @@ public class SecurityConfiguracao {
     };
 
     /**
+     * Exige proteção CSRF apenas quando a requisição pode estar autenticada via
+     * cookie ({@code authToken}) e não é um método seguro (GET/HEAD/OPTIONS/TRACE).
+     *
+     * <p>Clientes que se autenticam via header {@code Authorization: Bearer} (Swagger,
+     * Postman, chamadas server-to-server) não enviam o cookie de sessão automaticamente,
+     * então não são vulneráveis a CSRF e ficam isentos — caso contrário essas chamadas
+     * seriam bloqueadas por falta do token CSRF.</p>
+     */
+    private static final RequestMatcher EXIGE_PROTECAO_CSRF = request -> {
+        if (request.getHeader(HttpHeaders.AUTHORIZATION) != null) {
+            return false;
+        }
+        String metodo = request.getMethod();
+        return !(metodo.equals(HttpMethod.GET.name())
+                || metodo.equals(HttpMethod.HEAD.name())
+                || metodo.equals(HttpMethod.OPTIONS.name())
+                || metodo.equals(HttpMethod.TRACE.name()));
+    };
+
+    /**
      * Define a cadeia de filtros de segurança (Security Filter Chain).
      *
      * <p>Este é o bean mais importante da configuração. Ele define como cada
@@ -111,12 +132,24 @@ public class SecurityConfiguracao {
                 // Habilita CORS com a configuração definida em corsConfigurationSource()
                 .cors(Customizer.withDefaults())
 
-                // Desabilita CSRF (Cross-Site Request Forgery):
-                // APIs REST stateless com JWT não precisam de proteção CSRF porque:
-                // 1. Não usam cookies para autenticação (usam header Authorization)
-                // 2. Browsers não enviam headers customizados em requisições cross-origin automaticamente
-                // ATENÇÃO: se usar cookies para armazenar o token, habilite o CSRF novamente!
-                .csrf(CsrfConfigurer<HttpSecurity>::disable)
+                // CSRF: a API aceita autenticação via cookie HttpOnly (authToken), então
+                // precisa de proteção CSRF nesse fluxo (o header Authorization: Bearer,
+                // usado por Swagger/Postman/server-to-server, não é afetado por CSRF e
+                // fica isento via EXIGE_PROTECAO_CSRF).
+                .csrf(csrf -> csrf
+                        // NOSONAR: precisa ser legivel por JS para o double-submit cookie
+                        // (frontend le o cookie XSRF-TOKEN e devolve no header X-XSRF-TOKEN)
+                        .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse()) // NOSONAR
+                        // NOSONAR: restringe a exigencia do token CSRF a requisicoes sem
+                        // Authorization header (ou seja, so ao fluxo via cookie); chamadas
+                        // via Bearer nao usam cookie e nao sao vulneraveis a CSRF
+                        .requireCsrfProtectionMatcher(EXIGE_PROTECAO_CSRF) // NOSONAR
+                        // NOSONAR: isenta apenas a criacao de conta, que e publica e nao
+                        // depende de sessao/cookie existente
+                        .ignoringRequestMatchers("/usuarios") // NOSONAR
+                        // NOSONAR: isenta apenas as rotas publicas (login, docs, actuator),
+                        // que nao fazem sentido exigir token CSRF
+                        .ignoringRequestMatchers(URLS_PERMITIDAS)) // NOSONAR
 
                 // Define quais URLs são públicas e quais exigem autenticação
                 .authorizeHttpRequests(authorize -> authorize

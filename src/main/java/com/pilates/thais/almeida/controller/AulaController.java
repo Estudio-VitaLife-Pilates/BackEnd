@@ -11,15 +11,14 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Path;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
 import java.util.List;
-
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.web.PageableDefault;
 
 @RestController
 @Tag(name = "Aulas", description = "Gestão de aulas")
@@ -129,18 +128,18 @@ public class AulaController {
         aulaService.removerAlunoDaAula(aulaAlunoId);
         return ResponseEntity.status(204).build();
     }
-
-    @Operation(summary = "Listar aulas de um aluno", description = "Lista o histórico de aulas de um aluno com paginação")
+    @Operation(summary = "Listar aulas de um aluno", description = "Lista paginada do historico de aulas (agendadas, canceladas, reposicoes) de um aluno")
     @GetMapping("/aluno/{alunoId}")
-    public ResponseEntity<Page<AulaAlunoDetailsResponseDto>> listarAulasDoAluno(@PathVariable Integer alunoId, @PageableDefault(size = 10, sort = "aula.dataAula") Pageable pageable) {
-        Page<AulaAlunoDetailsResponseDto> aulas = aulaService.listarAulasDoAlunoPaginado(alunoId, pageable)
-                .map(aulaAluno ->
-                        AulaMapper.toAlunoDetails(List.of(aulaAluno)).get(0)
-                );
+    public ResponseEntity<Page<AulaAlunoDetailsResponseDto>> listarAulasDoAluno(
+            @PathVariable Integer alunoId,
+            @PageableDefault(size = 10, sort = "aula.dataAula") Pageable pageable
+    ) {
+        Page<AulaAlunoDetailsResponseDto> pagina = aulaService
+                .listarAulasDoAlunoPaginado(alunoId, pageable)
+                .map(AulaMapper::toAlunoDetails);
 
-        return ResponseEntity.ok(aulas);
+        return ResponseEntity.ok(pagina);
     }
-    
     @Operation(summary = "Listar alunos de uma aula", description = "Lista os alunos (matriculados e em reposição) de uma aula específica")
     @GetMapping("/{aulaId}/alunos")
     public ResponseEntity<List<AulaAlunoDetailsResponseDto>> listarAlunosDaAula(@PathVariable Integer aulaId) {
@@ -158,11 +157,31 @@ public class AulaController {
         return ResponseEntity.ok(aulas);
     }
 
+    @Operation(summary = "Buscar aulas anteriores da turma", description = "Lista o histórico de ocorrências já realizadas de uma turma, da mais recente para a mais antiga")
+    @GetMapping("/turma/{turmaId}/anteriores")
+    public ResponseEntity<List<AulaResponseDto>> buscarAulasAnterioresDaTurma(@PathVariable Integer turmaId) {
+        List<AulaResponseDto> aulas = AulaMapper.toResponse(aulaService.listarAulasAnterioresDaTurma(turmaId));
+        return ResponseEntity.ok(aulas);
+    }
+
     @Operation(summary = "Cancelar aula de um aluno", description = "Marca uma aula agendada de um aluno como cancelada")
     @PutMapping("/alunos/{aulaAlunoId}/cancelar")
     public ResponseEntity<Void> cancelarAulaDoAluno(@PathVariable Integer aulaAlunoId) {
         aulaService.cancelarAulaDoAluno(aulaAlunoId);
         return ResponseEntity.status(204).build();
+    }
+
+    @Operation(summary = "Marcar falta do aluno", description = "Marca que o aluno faltou a uma aula, deixando-o pendente de reagendamento até que uma reposição seja registrada")
+    @PutMapping("/alunos/{aulaAlunoId}/ausente")
+    public ResponseEntity<Void> marcarFaltaDoAluno(@PathVariable Integer aulaAlunoId) {
+        aulaService.marcarFaltaDoAluno(aulaAlunoId);
+        return ResponseEntity.status(204).build();
+    }
+
+    @Operation(summary = "Alunos aguardando reagendamento", description = "Lista os IDs dos alunos com faltas que ainda nao foram remarcadas")
+    @GetMapping("/alunos/aguardando-reagendamento")
+    public ResponseEntity<List<Integer>> listarAlunosAguardandoReagendamento() {
+        return ResponseEntity.ok(aulaService.listarAlunosAguardandoReagendamento());
     }
 
     @Operation(summary = "Registrar reposicao", description = "Registra que um aluno vai repor uma aula perdida em outra aula")

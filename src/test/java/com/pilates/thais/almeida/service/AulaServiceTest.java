@@ -786,6 +786,71 @@ class AulaServiceTest {
     }
 
     @Test
+    @DisplayName("Deve listar os ids dos alunos aguardando reagendamento")
+    void deveListarAlunosAguardandoReagendamento() {
+        Mockito.when(aulaAlunoRepository.findAlunoIdsAguardandoReagendamento()).thenReturn(List.of(1, 3));
+
+        List<Integer> resultado = service.listarAlunosAguardandoReagendamento();
+
+        assertEquals(List.of(1, 3), resultado);
+    }
+
+    @Test
+    @DisplayName("Deve listar as aulas anteriores da turma da mais recente para a mais antiga")
+    void deveListarAulasAnterioresDaTurma() {
+        Aula aula1 = new Aula();
+        aula1.setDataAula(LocalDate.of(2026, 10, 1));
+
+        Aula aula2 = new Aula();
+        aula2.setDataAula(LocalDate.of(2026, 10, 15));
+
+        Mockito.when(repository.findAllByDataAulaBeforeAndTurma_IdOrderByDataAulaDesc(Mockito.any(LocalDate.class), Mockito.eq(1)))
+                .thenReturn(List.of(aula2, aula1));
+
+        List<Aula> resultado = service.listarAulasAnterioresDaTurma(1);
+
+        assertEquals(2, resultado.size());
+        assertEquals(aula2, resultado.get(0));
+        assertEquals(aula1, resultado.get(1));
+    }
+
+    @Test
+    @DisplayName("Deve sincronizar presencas marcando agendados do passado como realizados")
+    void deveSincronizarPresencas() {
+        Mockito.when(aulaAlunoRepository.marcarAgendadosPassadosComoRealizados(Mockito.any(LocalDate.class)))
+                .thenReturn(3);
+
+        int resultado = service.sincronizarPresencas();
+
+        assertEquals(3, resultado);
+        verify(aulaAlunoRepository).marcarAgendadosPassadosComoRealizados(Mockito.any(LocalDate.class));
+    }
+
+    @Test
+    @DisplayName("Deve marcar falta do aluno numa aula")
+    void deveMarcarFaltaDoAluno() {
+        AulaAluno aulaAluno = new AulaAluno();
+        aulaAluno.setId(1);
+        aulaAluno.setStatus("AGENDADO");
+
+        Mockito.when(aulaAlunoRepository.findById(1)).thenReturn(Optional.of(aulaAluno));
+
+        service.marcarFaltaDoAluno(1);
+
+        assertEquals("AUSENTE", aulaAluno.getStatus());
+        verify(aulaAlunoRepository).save(aulaAluno);
+    }
+
+    @Test
+    @DisplayName("Deve lançar AulaNaoEncontrada ao marcar falta de registro inexistente")
+    void deveLancarAulaNaoEncontradaAoMarcarFaltaDeRegistroInexistente() {
+        Mockito.when(aulaAlunoRepository.findById(1)).thenReturn(Optional.empty());
+
+        assertThrows(AulaNaoEncontrada.class, () -> service.marcarFaltaDoAluno(1));
+        verify(aulaAlunoRepository, never()).save(any(AulaAluno.class));
+    }
+
+    @Test
     @DisplayName("Deve lançar AlunoNaoEncontrado ao registrar reposição de aluno inexistente")
     void deveLancarAlunoNaoEncontradoAoRegistrarReposicao() {
         Aula aulaDestino = new Aula();
