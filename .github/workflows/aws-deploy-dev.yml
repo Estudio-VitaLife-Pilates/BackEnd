@@ -173,3 +173,10 @@ jobs:
             --query "{Status:Status,Output:StandardOutputContent,Error:StandardErrorContent}" \
             --output json
           exit 1
+
+  # Depois do deploy, o teste de carga fica esperando aprovacao (environment "teste-de-carga").
+  teste-de-carga:
+    name: "[carga] - apos o deploy"
+    needs: deploy
+    uses: ./.github/workflows/teste-de-carga.yml
+    secrets: inherit

@@ -1,0 +1,107 @@
+name: Teste de carga (AWS)
+
+# Nao faz deploy nem altera a aplicacao. E chamado pelo workflow de deploy depois que ele termina
+# e so executa apos aprovacao no environment "teste-de-carga" (configurado em Settings > Environments).
+# Tambem pode ser rodado manualmente (o botao "Run workflow" so aparece se o arquivo estiver na main).
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      usuarios:
+        description: "Usuarios simultaneos"
+        type: choice
+        default: "5"
+        options: ["5", "20", "50"]
+      escrita:
+        description: "Cadastrar alunos de teste (grava no banco)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  JMETER_VERSION: "5.6.3"
+  USUARIOS: ${{ inputs.usuarios || '5' }}
+  ESCRITA: ${{ inputs.escrita || 'false' }}
+
+jobs:
+  carga:
+    name: "[carga] - aplicacao na AWS"
+    runs-on: ubuntu-latest
+    environment: teste-de-carga
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SECRET_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Descobrir o endereco da aplicacao
+        run: |
+          DNS=$(aws elbv2 describe-load-balancers \
+            --query "LoadBalancers[?Scheme=='internet-facing'].DNSName | [0]" --output text)
+          if [ -z "$DNS" ] || [ "$DNS" = "None" ]; then
+            echo "::error::Nenhum load balancer no ar. Rode o Terraform e os deploys antes."
+            exit 1
+          fi
+          echo "APP_HOST=$DNS" >> "$GITHUB_ENV"
+
+      - name: Conferir se a aplicacao esta pronta
+        env:
+          CARGA_EMAIL: ${{ secrets.CARGA_EMAIL }}
+          CARGA_SENHA: ${{ secrets.CARGA_SENHA }}
+        run: python3 testes-de-carga/preparar.py "http://$APP_HOST/api"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Instalar o JMeter
+        run: |
+          cd "$RUNNER_TEMP"
+          base=https://archive.apache.org/dist/jmeter/binaries
+          curl -fsSLO "$base/apache-jmeter-$JMETER_VERSION.tgz"
+          curl -fsSLO "$base/apache-jmeter-$JMETER_VERSION.tgz.sha512"
+          sha512sum -c "apache-jmeter-$JMETER_VERSION.tgz.sha512"
+          tar xzf "apache-jmeter-$JMETER_VERSION.tgz"
+
+      # O jmeter.log registra as propriedades (inclusive a senha): fica fora do artefato.
+      - name: Rodar o teste de carga
+        env:
+          CARGA_EMAIL: ${{ secrets.CARGA_EMAIL }}
+          CARGA_SENHA: ${{ secrets.CARGA_SENHA }}
+        run: |
+          mkdir -p relatorio
+          "$RUNNER_TEMP/apache-jmeter-$JMETER_VERSION/bin/jmeter" -n \
+            -t testes-de-carga/VitaLife_Jornada_API.jmx \
+            -l "$RUNNER_TEMP/resultado.jtl" -j "$RUNNER_TEMP/jmeter.log" \
+            -e -o relatorio/dashboard \
+            -Jhost="$APP_HOST" -Jport=80 -Jprefixo=/api \
+            -Jthreads="$USUARIOS" -Jrampup=10 -Jloops=5 -Jthink=1000 \
+            -Jpagina_max="$PAGINA_MAX" -Jescrita="$ESCRITA" \
+            -Jemail="$CARGA_EMAIL" -Jsenha="$CARGA_SENHA" \
+            -Jjmeter.reportgenerator.overall_granularity=1000 \
+            -Jjmeter.reportgenerator.apdex_satisfied_threshold=1000 \
+            -Jjmeter.reportgenerator.apdex_tolerated_threshold=5000
+
+      - name: Aggregate Report e criterios
+        run: python3 testes-de-carga/resumo.py relatorio/dashboard/statistics.json relatorio/aggregate-report.csv
+
+      - name: Guardar o relatorio
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorio-teste-de-carga
+          path: relatorio/
+          if-no-files-found: ignore
