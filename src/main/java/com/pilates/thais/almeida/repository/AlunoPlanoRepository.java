@@ -18,6 +18,6 @@ public interface AlunoPlanoRepository  extends JpaRepository<AlunoPlano, Integer
 
     long countByAtivoFalseAndDataFimBetween(LocalDate inicio, LocalDate fim);
 
-    @Query("SELECT COUNT(ap) FROM AlunoPlano ap WHERE ap.dataInicio <= :data AND (ap.dataFim IS NULL OR ap.dataFim >= :data)")
+    @Query("SELECT COUNT(DISTINCT ap.aluno.id) FROM AlunoPlano ap WHERE ap.dataInicio <= :data AND (ap.dataFim IS NULL OR ap.dataFim >= :data)")
     long countAtivosNaData(@Param("data") LocalDate data);
 }
