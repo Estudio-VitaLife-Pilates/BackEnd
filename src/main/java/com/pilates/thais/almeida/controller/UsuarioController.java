@@ -27,6 +27,9 @@ public class UsuarioController {
     @Value("${jwt.validity}")
     private long jwtValidity;
 
+    @Value("${cookie.secure}")
+    private boolean cookieSecure;
+
     private UsuarioService usuarioService;
 
     public UsuarioController(UsuarioService usuarioService) {
@@ -54,7 +57,7 @@ public class UsuarioController {
 
         ResponseCookie cookie = ResponseCookie.from(COOKIE_NOME, autenticado.getToken())
                 .httpOnly(true)                          // inacessível ao JavaScript
-                .secure(false)                           // true em produção (exige HTTPS)
+                .secure(cookieSecure)                    // true em produção, via COOKIE_SECURE (exige HTTPS)
                 .sameSite("Strict")                      // bloqueia envio cross-site (mitiga CSRF)
                 .path("/")                               // valido para toda a aplicacao
                 .maxAge(Duration.ofSeconds(jwtValidity)) // expira junto com o token JWT
@@ -72,7 +75,7 @@ public class UsuarioController {
 
         ResponseCookie cookie = ResponseCookie.from(COOKIE_NOME, "")
                 .httpOnly(true)
-                .secure(false)
+                .secure(cookieSecure)
                 .sameSite("Strict")
                 .path("/")
                 .maxAge(0)  // maxAge=0 instrui o browser a deletar o cookie imediatamente

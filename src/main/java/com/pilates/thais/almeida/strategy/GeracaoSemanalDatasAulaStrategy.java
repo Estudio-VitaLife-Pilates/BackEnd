@@ -29,7 +29,7 @@ public class GeracaoSemanalDatasAulaStrategy implements GeracaoDatasAulaStrategy
         DayOfWeek diaSemanaTurma = paraDayOfWeek(turma.getDiaSemana());
         LocalDate diaTurma = dataReferencia;
 
-        while (diaTurma.getDayOfWeek() != diaSemanaTurma) {
+        while (!diaTurma.getDayOfWeek().equals(diaSemanaTurma)) {
             diaTurma = diaTurma.plusDays(1);
         }
 
