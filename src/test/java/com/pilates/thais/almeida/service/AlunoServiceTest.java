@@ -2,12 +2,17 @@ package com.pilates.thais.almeida.service;
 
 import com.pilates.thais.almeida.entity.Aluno;
 import com.pilates.thais.almeida.entity.AlunoPlano;
+import com.pilates.thais.almeida.entity.AlunoTurma;
+import com.pilates.thais.almeida.entity.Endereco;
 import com.pilates.thais.almeida.entity.Plano;
 import com.pilates.thais.almeida.exceptions.AlunoNaoEncontrado;
 import com.pilates.thais.almeida.exceptions.AlunoPlanoNaoEncontrado;
 import com.pilates.thais.almeida.exceptions.PlanoNaoEncontrado;
 import com.pilates.thais.almeida.repository.AlunoPlanoRepository;
 import com.pilates.thais.almeida.repository.AlunoRepository;
+import com.pilates.thais.almeida.repository.AlunoTurmaRepository;
+import com.pilates.thais.almeida.repository.AulaAlunoRepository;
+import com.pilates.thais.almeida.repository.EnderecoRepository;
 import com.pilates.thais.almeida.repository.PlanoRepository;
 import com.pilates.thais.almeida.strategy.CalculoVigenciaPlanoStrategy;
 import org.junit.jupiter.api.Assertions;
@@ -37,6 +42,15 @@ class AlunoServiceTest {
 
     @Mock
     private CalculoVigenciaPlanoStrategy calculoVigenciaPlanoStrategy;
+
+    @Mock
+    private AlunoTurmaRepository alunoTurmaRepository;
+
+    @Mock
+    private AulaAlunoRepository aulaAlunoRepository;
+
+    @Mock
+    private EnderecoRepository enderecoRepository;
 
     @InjectMocks
     private AlunoService service;
@@ -199,6 +213,47 @@ class AlunoServiceTest {
         Assertions.assertEquals("Ana Paula", resultado.getNome());
 
         Mockito.verify(alunoRepository, Mockito.times(1)).save(aluno);
+    }
+
+    @Test
+    @DisplayName("Deve cadastrar um aluno vinculando o endereco informado")
+    void deveCadastrarUmAlunoComEndereco() {
+
+        // Given
+        Endereco endereco = new Endereco();
+        endereco.setCep("01000-000");
+
+        Aluno aluno = new Aluno();
+        aluno.setNome("Carlos");
+        aluno.setEndereco(endereco);
+
+        // When
+        Mockito.when(alunoRepository.save(aluno)).thenReturn(aluno);
+
+        Aluno resultado = service.criar(aluno);
+
+        // Then
+        Assertions.assertNotNull(resultado.getEndereco());
+        Assertions.assertSame(aluno, resultado.getEndereco().getAluno());
+    }
+
+    @Test
+    @DisplayName("Deve lançar exceção ao cadastrar aluno com email ja utilizado")
+    void deveLancarExcecaoAoCadastrarAlunoComEmailDuplicado() {
+
+        // Given
+        Aluno aluno = new Aluno();
+        aluno.setEmail("duplicado@gmail.com");
+
+        // When
+        Mockito.when(alunoRepository.existsAlunoByEmail("duplicado@gmail.com")).thenReturn(true);
+
+        // Then
+        Assertions.assertThrows(com.pilates.thais.almeida.exceptions.CadastroAlunoConflitoEmail.class, () -> {
+            service.criar(aluno);
+        });
+
+        Mockito.verify(alunoRepository, Mockito.never()).save(Mockito.any());
     }
 
     // -------------------- POST /alunos/planos/{idAluno}/{idPlano} --------------------
@@ -416,6 +471,131 @@ class AlunoServiceTest {
 
         Mockito.verify(alunoRepository, Mockito.times(1)).findById(1);
         Mockito.verify(alunoRepository, Mockito.times(1)).save(alunoAtualizado);
+    }
+
+    @Test
+    @DisplayName("Deve remover o endereco existente quando a atualizacao nao informa endereco")
+    void deveRemoverEnderecoExistenteQuandoAtualizacaoNaoInformaEndereco() {
+
+        // Given
+        Endereco enderecoExistente = new Endereco();
+        enderecoExistente.setId(9);
+
+        Aluno alunoExistente = new Aluno();
+        alunoExistente.setId(1);
+        alunoExistente.setEndereco(enderecoExistente);
+
+        Aluno alunoAtualizado = new Aluno();
+        alunoAtualizado.setNome("Ana Paula Silva");
+
+        // When
+        Mockito.when(alunoRepository.findById(1)).thenReturn(Optional.of(alunoExistente));
+        Mockito.when(alunoRepository.save(alunoAtualizado)).thenReturn(alunoAtualizado);
+
+        service.editar(alunoAtualizado, 1);
+
+        // Then
+        Mockito.verify(enderecoRepository, Mockito.times(1)).delete(enderecoExistente);
+        Assertions.assertNull(alunoExistente.getEndereco());
+    }
+
+    @Test
+    @DisplayName("Deve vincular um novo endereco quando o aluno nao tinha endereco antes")
+    void deveVincularNovoEnderecoQuandoAlunoNaoTinhaEndereco() {
+
+        // Given
+        Aluno alunoExistente = new Aluno();
+        alunoExistente.setId(1);
+        alunoExistente.setEndereco(null);
+
+        Endereco novoEndereco = new Endereco();
+        novoEndereco.setCep("05000-000");
+
+        Aluno alunoAtualizado = new Aluno();
+        alunoAtualizado.setNome("Ana Paula Silva");
+        alunoAtualizado.setEndereco(novoEndereco);
+
+        // When
+        Mockito.when(alunoRepository.findById(1)).thenReturn(Optional.of(alunoExistente));
+        Mockito.when(alunoRepository.save(alunoAtualizado)).thenReturn(alunoAtualizado);
+
+        service.editar(alunoAtualizado, 1);
+
+        // Then
+        Assertions.assertSame(novoEndereco, alunoExistente.getEndereco());
+    }
+
+    @Test
+    @DisplayName("Deve atualizar os campos do endereco existente quando ja havia um endereco")
+    void deveAtualizarCamposDoEnderecoExistente() {
+
+        // Given
+        Endereco enderecoExistente = new Endereco();
+        enderecoExistente.setId(9);
+        enderecoExistente.setCep("00000-000");
+
+        Aluno alunoExistente = new Aluno();
+        alunoExistente.setId(1);
+        alunoExistente.setEndereco(enderecoExistente);
+
+        Endereco enderecoNovo = new Endereco();
+        enderecoNovo.setCep("05000-000");
+        enderecoNovo.setLogradouro("Rua Nova");
+        enderecoNovo.setBairro("Bairro Novo");
+        enderecoNovo.setCidade("Cidade Nova");
+        enderecoNovo.setEstado("SP");
+        enderecoNovo.setNumero("200");
+        enderecoNovo.setComplemento("Casa 2");
+
+        Aluno alunoAtualizado = new Aluno();
+        alunoAtualizado.setNome("Ana Paula Silva");
+        alunoAtualizado.setEndereco(enderecoNovo);
+
+        // When
+        Mockito.when(alunoRepository.findById(1)).thenReturn(Optional.of(alunoExistente));
+        Mockito.when(alunoRepository.save(alunoAtualizado)).thenReturn(alunoAtualizado);
+
+        service.editar(alunoAtualizado, 1);
+
+        // Then
+        Assertions.assertEquals("05000-000", enderecoExistente.getCep());
+        Assertions.assertEquals("Rua Nova", enderecoExistente.getLogradouro());
+        Assertions.assertEquals("Bairro Novo", enderecoExistente.getBairro());
+        Assertions.assertEquals("Cidade Nova", enderecoExistente.getCidade());
+        Assertions.assertEquals("SP", enderecoExistente.getEstado());
+        Assertions.assertEquals("200", enderecoExistente.getNumero());
+        Assertions.assertEquals("Casa 2", enderecoExistente.getComplemento());
+        Mockito.verify(enderecoRepository, Mockito.never()).delete(Mockito.any());
+    }
+
+    @Test
+    @DisplayName("Deve inativar aluno, suas matriculas e seus planos ativos")
+    void deveInativarAlunoMatriculasEPlanos() {
+
+        // Given
+        Aluno aluno = new Aluno();
+        aluno.setId(1);
+        aluno.setAtivo(true);
+
+        AlunoTurma matricula = new AlunoTurma();
+        matricula.setAtivo(true);
+
+        AlunoPlano planoAtivo = new AlunoPlano();
+        planoAtivo.setAtivo(true);
+
+        // When
+        Mockito.when(alunoRepository.findById(1)).thenReturn(Optional.of(aluno));
+        Mockito.when(alunoTurmaRepository.findByAlunoIdAndAtivoTrue(1)).thenReturn(List.of(matricula));
+        Mockito.when(alunoPlanoRepository.findByAtivoIsTrueAndAluno_Id(1)).thenReturn(List.of(planoAtivo));
+
+        service.inativarPorId(1);
+
+        // Then
+        Assertions.assertFalse(aluno.getAtivo());
+        Assertions.assertFalse(matricula.getAtivo());
+        Assertions.assertFalse(planoAtivo.getAtivo());
+        Mockito.verify(alunoTurmaRepository, Mockito.times(1)).save(matricula);
+        Mockito.verify(alunoPlanoRepository, Mockito.times(1)).save(planoAtivo);
     }
 
     @Test
