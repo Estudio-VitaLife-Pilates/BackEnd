@@ -1,6 +1,7 @@
 
 package com.pilates.thais.almeida.config;
 
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
@@ -25,7 +26,9 @@ public class RedisCacheConfig {
                         .serializeValuesWith(
                                 RedisSerializationContext.SerializationPair
                                         .fromSerializer(
+                                                // sem o JavaTimeModule, LocalDate (alunos recentes) nao grava no cache
                                                 new GenericJackson2JsonRedisSerializer()
+                                                        .configure(mapper -> mapper.registerModule(new JavaTimeModule()))
                                         )
                         );
 
