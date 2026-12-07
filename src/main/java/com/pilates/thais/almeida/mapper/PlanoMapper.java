@@ -6,7 +6,11 @@ import com.pilates.thais.almeida.dto.plano.PlanoResponseDto;
 import com.pilates.thais.almeida.entity.AlunoPlano;
 import com.pilates.thais.almeida.entity.Plano;
 
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 public class PlanoMapper {
 
@@ -60,6 +64,16 @@ public class PlanoMapper {
         return dto;
     }
 
+    private static boolean isPlanoVigente(AlunoPlano entity, LocalDate hoje) {
+        if (!Boolean.TRUE.equals(entity.getAtivo()) || entity.getAluno() == null) {
+            return false;
+        }
+        if (!Boolean.TRUE.equals(entity.getAluno().getAtivo())) {
+            return false;
+        }
+        return entity.getDataFim() == null || !entity.getDataFim().isBefore(hoje);
+    }
+
     public static PlanoDetailsResponseDto toResponseDetails(Plano entity){
         PlanoDetailsResponseDto dto = new PlanoDetailsResponseDto();
 
@@ -69,10 +83,19 @@ public class PlanoMapper {
         dto.setFrequenciaSemanal(entity.getFrequenciaSemanal());
         dto.setValorMensal(entity.getValorMensal());
 
+        LocalDate hoje = LocalDate.now();
         dto.setAlunos(
                 entity.getAlunoPlanos()
                         .stream()
-                        .map(PlanoMapper::toAlunoResponse)
+                        .filter(ap -> isPlanoVigente(ap, hoje))
+                        .collect(Collectors.toMap(
+                                ap -> ap.getAluno().getId(),
+                                PlanoMapper::toAlunoResponse,
+                                (existente, substituto) -> substituto,
+                                LinkedHashMap::new
+                        ))
+                        .values()
+                        .stream()
                         .toList()
         );
 
