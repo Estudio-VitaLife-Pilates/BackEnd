@@ -137,10 +137,19 @@ public class SecurityConfiguracao {
                 // usado por Swagger/Postman/server-to-server, não é afetado por CSRF e
                 // fica isento via EXIGE_PROTECAO_CSRF).
                 .csrf(csrf -> csrf
-                        .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
-                        .requireCsrfProtectionMatcher(EXIGE_PROTECAO_CSRF)
-                        .ignoringRequestMatchers("/usuarios")
-                        .ignoringRequestMatchers(URLS_PERMITIDAS))
+                        // NOSONAR: precisa ser legivel por JS para o double-submit cookie
+                        // (frontend le o cookie XSRF-TOKEN e devolve no header X-XSRF-TOKEN)
+                        .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse()) // NOSONAR
+                        // NOSONAR: restringe a exigencia do token CSRF a requisicoes sem
+                        // Authorization header (ou seja, so ao fluxo via cookie); chamadas
+                        // via Bearer nao usam cookie e nao sao vulneraveis a CSRF
+                        .requireCsrfProtectionMatcher(EXIGE_PROTECAO_CSRF) // NOSONAR
+                        // NOSONAR: isenta apenas a criacao de conta, que e publica e nao
+                        // depende de sessao/cookie existente
+                        .ignoringRequestMatchers("/usuarios") // NOSONAR
+                        // NOSONAR: isenta apenas as rotas publicas (login, docs, actuator),
+                        // que nao fazem sentido exigir token CSRF
+                        .ignoringRequestMatchers(URLS_PERMITIDAS)) // NOSONAR
 
                 // Define quais URLs são públicas e quais exigem autenticação
                 .authorizeHttpRequests(authorize -> authorize
