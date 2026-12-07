@@ -26,6 +26,7 @@ Sem essa regra, o GitHub cria o environment vazio e o teste roda sozinho apos ca
 
 Resumo na pagina do run e artefato `relatorio-teste-de-carga` (Dashboard HTML e CSV do Aggregate Report).
 O run falha se houver qualquer erro ou se o p95 passar de 5 s.
+Se `/dashboard/kpis` nao responder, ele fica fora do teste e o resumo avisa.
 
 ## Arquivos
 

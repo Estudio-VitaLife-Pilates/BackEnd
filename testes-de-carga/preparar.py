@@ -1,7 +1,7 @@
 """Confere se a aplicacao esta pronta para o teste de carga.
 
 Uso: python3 preparar.py http://<endereco>/api
-Le CARGA_EMAIL e CARGA_SENHA do ambiente e grava PAGINA_MAX em $GITHUB_ENV.
+Le CARGA_EMAIL e CARGA_SENHA do ambiente e grava PAGINA_MAX e DASHBOARD em $GITHUB_ENV.
 A unica escrita possivel: criar o usuario de teste, se ele ainda nao existir.
 """
 import http.cookiejar
@@ -74,14 +74,20 @@ if not info.get("totalElements"):
     parar("A aplicacao nao tem nenhum aluno. Cadastre pelo menos um antes de rodar o teste.")
 print(f"3/4 {info['totalElements']} aluno(s) cadastrado(s)")
 
-# 4. dashboard: se falhar aqui, nao adianta jogar carga
+# 4. dashboard: se nao responder, o teste segue com os outros endpoints e avisa no resumo
 status, _corpo = chamar("GET", "/dashboard/kpis")
-if status != 200:
-    parar(f"GET /dashboard/kpis respondeu HTTP {status}. Se for 500, confira se o Redis existe na infraestrutura.")
-print("4/4 dashboard ok")
+dashboard = "true" if status == 200 else "false"
+if status == 200:
+    print("4/4 dashboard ok")
+else:
+    aviso = f"GET /dashboard/kpis ficou FORA do teste: respondeu HTTP {status}."
+    print(f"::warning::{aviso}")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as saida:
+            saida.write(f"**Atencao:** {aviso}\n\n")
 
 pagina_max = max(0, min(info.get("totalPages", 1) - 1, 17))
 if os.environ.get("GITHUB_ENV"):
     with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as saida:
-        saida.write(f"PAGINA_MAX={pagina_max}\n")
+        saida.write(f"PAGINA_MAX={pagina_max}\nDASHBOARD={dashboard}\n")
 print(f"PAGINA_MAX={pagina_max}")

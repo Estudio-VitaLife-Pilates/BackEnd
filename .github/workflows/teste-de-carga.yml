@@ -89,7 +89,7 @@ jobs:
             -e -o relatorio/dashboard \
             -Jhost="$APP_HOST" -Jport=80 -Jprefixo=/api \
             -Jthreads="$USUARIOS" -Jrampup=10 -Jloops=5 -Jthink=1000 \
-            -Jpagina_max="$PAGINA_MAX" -Jescrita="$ESCRITA" \
+            -Jpagina_max="$PAGINA_MAX" -Jescrita="$ESCRITA" -Jdashboard="$DASHBOARD" \
             -Jemail="$CARGA_EMAIL" -Jsenha="$CARGA_SENHA" \
             -Jjmeter.reportgenerator.overall_granularity=1000 \
             -Jjmeter.reportgenerator.apdex_satisfied_threshold=1000 \
