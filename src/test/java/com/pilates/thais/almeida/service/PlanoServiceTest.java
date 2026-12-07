@@ -2,6 +2,8 @@ package com.pilates.thais.almeida.service;
 
 import com.pilates.thais.almeida.entity.Plano;
 import com.pilates.thais.almeida.exceptions.PlanoNaoEncontrado;
+import com.pilates.thais.almeida.repository.AlunoPlanoRepository;
+import com.pilates.thais.almeida.repository.AlunoTurmaRepository;
 import com.pilates.thais.almeida.repository.PlanoRepository;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.DisplayName;
@@ -20,6 +22,12 @@ class PlanoServiceTest {
 
     @Mock
     private PlanoRepository repository;
+
+    @Mock
+    private AlunoPlanoRepository alunoPlanoRepository;
+
+    @Mock
+    private AlunoTurmaRepository alunoTurmaRepository;
 
     @InjectMocks
     private PlanoService service;
@@ -178,6 +186,7 @@ class PlanoServiceTest {
 
         // When
         Mockito.when(repository.findById(1)).thenReturn(Optional.of(planoExistente));
+        Mockito.when(alunoPlanoRepository.findByPlano_IdAndAtivoIsTrue(1)).thenReturn(List.of());
         Mockito.when(repository.save(planoAtualizado)).thenReturn(planoSalvo);
 
         Plano resultado = service.editarPorId(planoAtualizado, 1);

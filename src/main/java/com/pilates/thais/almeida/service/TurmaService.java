@@ -43,7 +43,7 @@ public class TurmaService {
 
 
     public List<Turma> listar() {
-        return turmaRepository.findAll();
+        return turmaRepository.findTurmasByAtivaTrue();
 
     }
 
