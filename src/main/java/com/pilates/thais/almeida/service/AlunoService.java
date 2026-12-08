@@ -223,7 +223,7 @@ public class AlunoService {
     }
 
     public Page<Aluno> obterTodosPaginado(String busca, String status, List<Integer> idsAguardandoReagendamento, Pageable pageable) {
-        Specification<Aluno> especificacao = Specification.where((Specification<Aluno>) null);
+        Specification<Aluno> especificacao = (root, query, cb) -> cb.conjunction();
 
         if (busca != null && !busca.isBlank()) {
             String termo = busca.toLowerCase();
