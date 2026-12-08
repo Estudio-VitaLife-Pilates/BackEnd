@@ -133,13 +133,11 @@ public class MetricasService {
 
     @Cacheable(value = "dashboardAlunosRecentes", key = "#limit")
     public List<AlunoRecenteResponseDto> obterAlunosRecentes(int limit) {
-        List<Aluno> alunos = alunoRepository.findTop5ByOrderByDataCadastroDesc();
+        List<Aluno> alunos = alunoRepository.findAllByOrderByDataCadastroDesc(
+                org.springframework.data.domain.PageRequest.of(0, limit));
 
         List<AlunoRecenteResponseDto> resultado = new ArrayList<>();
         for (Aluno aluno : alunos) {
-            if (resultado.size() >= limit) {
-                break;
-            }
             resultado.add(mapearAlunoRecente(aluno));
         }
         return resultado;
@@ -151,9 +149,9 @@ public class MetricasService {
 
         if ("semana".equalsIgnoreCase(periodo)) {
             LocalDate inicioSemana = hoje.with(DayOfWeek.MONDAY);
-            aulas = aulaRepository.findAllByDataAulaBetween(inicioSemana, inicioSemana.plusDays(6));
+            aulas = aulaRepository.findAllByDataAulaBetweenAndMarcadaTrue(inicioSemana, inicioSemana.plusDays(6));
         } else {
-            aulas = aulaRepository.findAllByDataAula(hoje);
+            aulas = aulaRepository.findAllByDataAulaAndMarcadaTrue(hoje);
         }
 
         List<AulaHojeResponseDto> resultado = new ArrayList<>();
