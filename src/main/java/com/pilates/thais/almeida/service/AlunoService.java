@@ -14,6 +14,7 @@ import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 
 @Service
 public class AlunoService {
@@ -213,5 +214,36 @@ public class AlunoService {
     }
     public Page<Aluno> obterTodosPaginado(Pageable pageable) {
         return alunoRepository.findAll(pageable);
+    }
+
+    public com.pilates.thais.almeida.dto.aluno.AlunoContagemResponseDto obterContagem() {
+        long ativos = alunoRepository.countByAtivoTrue();
+        long inativos = alunoRepository.countByAtivoFalse();
+        return new com.pilates.thais.almeida.dto.aluno.AlunoContagemResponseDto(ativos + inativos, ativos, inativos);
+    }
+
+    public Page<Aluno> obterTodosPaginado(String busca, String status, List<Integer> idsAguardandoReagendamento, Pageable pageable) {
+        Specification<Aluno> especificacao = Specification.where((Specification<Aluno>) null);
+
+        if (busca != null && !busca.isBlank()) {
+            String termo = busca.toLowerCase();
+            especificacao = especificacao.and((root, query, cb) -> cb.or(
+                    cb.like(cb.lower(root.get("nome")), "%" + termo + "%"),
+                    cb.like(root.get("telefone"), "%" + busca + "%")
+            ));
+        }
+
+        if ("ATIVO".equalsIgnoreCase(status)) {
+            especificacao = especificacao.and((root, query, cb) -> cb.isTrue(root.get("ativo")));
+        } else if ("INATIVO".equalsIgnoreCase(status)) {
+            especificacao = especificacao.and((root, query, cb) -> cb.isFalse(root.get("ativo")));
+        } else if ("AGUARDANDO_REAGENDAMENTO".equalsIgnoreCase(status)) {
+            List<Integer> ids = (idsAguardandoReagendamento == null || idsAguardandoReagendamento.isEmpty())
+                    ? List.of(-1)
+                    : idsAguardandoReagendamento;
+            especificacao = especificacao.and((root, query, cb) -> root.get("id").in(ids));
+        }
+
+        return alunoRepository.findAll(especificacao, pageable);
     }
 }

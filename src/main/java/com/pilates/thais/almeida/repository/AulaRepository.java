@@ -33,4 +33,8 @@ public interface AulaRepository extends JpaRepository<Aula, Integer> {
     long countByDataAulaBetweenAndMarcadaFalse(LocalDate inicio, LocalDate fim);
 
     List<Aula> findAllByDataAulaBetween(LocalDate inicio, LocalDate fim);
+
+    List<Aula> findAllByDataAulaAndMarcadaTrue(LocalDate dataAula);
+
+    List<Aula> findAllByDataAulaBetweenAndMarcadaTrue(LocalDate inicio, LocalDate fim);
 }

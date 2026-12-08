@@ -1,5 +1,6 @@
 package com.pilates.thais.almeida.controller;
 
+import com.pilates.thais.almeida.dto.aluno.AlunoContagemResponseDto;
 import com.pilates.thais.almeida.dto.aluno.AlunoDetailsResponseDto;
 import com.pilates.thais.almeida.dto.aluno.AlunoRequestDto;
 import com.pilates.thais.almeida.dto.aluno.AlunoResponseDto;
@@ -28,16 +29,25 @@ public class AlunoController {
         this.alunoService = alunoService;
     }
 
-    @Operation(summary = "Buscar alunos paginados", description = "Buscar alunos com paginação")
+    @Operation(summary = "Buscar alunos paginados", description = "Buscar alunos com paginação, busca por nome/telefone e filtro de status")
     @GetMapping
     public ResponseEntity<Page<AlunoResponseDto>> obterTodos(
+            @RequestParam(required = false) String busca,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) List<Integer> ids,
             @PageableDefault(size = 10, sort = "id") Pageable pageable
     ) {
         Page<AlunoResponseDto> alunos = alunoService
-                .obterTodosPaginado(pageable)
+                .obterTodosPaginado(busca, status, ids, pageable)
                 .map(AlunoMapper::toResponse);
 
         return ResponseEntity.ok(alunos);
+    }
+
+    @Operation(summary = "Contagem de alunos", description = "Retorna o total de alunos, ativos e inativos no sistema, independente de paginação ou filtro")
+    @GetMapping("/contagem")
+    public ResponseEntity<AlunoContagemResponseDto> obterContagem() {
+        return ResponseEntity.ok(alunoService.obterContagem());
     }
 
     @Operation(summary = "Buscar aluno", description = "Buscar todos os alunos do sistema com planos ATIVOS")
