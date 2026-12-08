@@ -22,7 +22,7 @@ public class RedisCacheConfig {
 
         RedisCacheConfiguration configuracaoPadrao =
                 RedisCacheConfiguration.defaultCacheConfig()
-                        .entryTtl(Duration.ofMinutes(5))
+                        .entryTtl(Duration.ofSeconds(5))
                         .serializeValuesWith(
                                 RedisSerializationContext.SerializationPair
                                         .fromSerializer(
@@ -35,22 +35,22 @@ public class RedisCacheConfig {
         Map<String, RedisCacheConfiguration> caches = new HashMap<>();
 
         caches.put("dashboardKpis",
-                configuracaoPadrao.entryTtl(Duration.ofMinutes(1)));
+                configuracaoPadrao.entryTtl(Duration.ofSeconds(5)));
 
         caches.put("dashboardAlertas",
-                configuracaoPadrao.entryTtl(Duration.ofMinutes(1)));
+                configuracaoPadrao.entryTtl(Duration.ofSeconds(5)));
 
         caches.put("dashboardDesempenho",
-                configuracaoPadrao.entryTtl(Duration.ofMinutes(5)));
+                configuracaoPadrao.entryTtl(Duration.ofSeconds(5)));
 
         caches.put("dashboardAlunosRecentes",
-                configuracaoPadrao.entryTtl(Duration.ofMinutes(2)));
+                configuracaoPadrao.entryTtl(Duration.ofSeconds(5)));
 
         caches.put("dashboardMetricasAlunos",
-                configuracaoPadrao.entryTtl(Duration.ofMinutes(5)));
+                configuracaoPadrao.entryTtl(Duration.ofSeconds(5)));
 
         caches.put("dashboardMetricasAulas",
-                configuracaoPadrao.entryTtl(Duration.ofMinutes(5)));
+                configuracaoPadrao.entryTtl(Duration.ofSeconds(5)));
 
         return RedisCacheManager.builder(connectionFactory)
                 .cacheDefaults(configuracaoPadrao)
