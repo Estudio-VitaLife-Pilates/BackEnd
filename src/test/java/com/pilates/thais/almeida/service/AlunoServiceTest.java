@@ -14,10 +14,14 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentMatchers;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -449,5 +453,33 @@ class AlunoServiceTest {
 
         // Then
         Mockito.verify(alunoRepository, Mockito.times(1)).deleteById(1);
+    }
+
+    // -------------------- GET /alunos (paginado com filtro) --------------------
+
+    @Test
+    @DisplayName("Deve montar uma Specification valida (nao nula) mesmo sem filtros informados")
+    void obterTodosPaginadoComFiltrosSemBuscaNemStatusNaoLancaExcecao() {
+        // Given
+        Mockito.when(alunoRepository.findAll(ArgumentMatchers.any(Specification.class), ArgumentMatchers.any(PageRequest.class)))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        // When / Then
+        Assertions.assertDoesNotThrow(() ->
+                service.obterTodosPaginado(null, null, null, PageRequest.of(0, 10)));
+
+        Mockito.verify(alunoRepository).findAll(ArgumentMatchers.any(Specification.class), ArgumentMatchers.any(PageRequest.class));
+    }
+
+    @Test
+    @DisplayName("Deve filtrar por busca e status sem lancar excecao")
+    void obterTodosPaginadoComBuscaEStatusNaoLancaExcecao() {
+        // Given
+        Mockito.when(alunoRepository.findAll(ArgumentMatchers.any(Specification.class), ArgumentMatchers.any(PageRequest.class)))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        // When / Then
+        Assertions.assertDoesNotThrow(() ->
+                service.obterTodosPaginado("Ana", "ATIVO", null, PageRequest.of(0, 10)));
     }
 }
